@@ -1,19 +1,56 @@
 "use client";
 
 import Link from "next/link";
-import { Brain, ArrowLeft, Mail, Chrome } from "lucide-react";
+import { useState } from "react";
+import { Brain, ArrowLeft, Mail, Chrome, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { createBrowserClient } from "@supabase/ssr";
+
+const supabase = createBrowserClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
 
 export default function LoginPage() {
-  const handleGoogleSignIn = () => {
-    // This would trigger Supabase OAuth
-    console.log("Sign in with Google");
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    setLoading(true);
+    setMessage(null);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+    if (error) {
+      setMessage({ type: "error", text: error.message });
+      setLoading(false);
+    }
   };
 
-  const handleEmailSignIn = () => {
-    // This would trigger magic link
-    console.log("Sign in with email");
+  const handleEmailSignIn = async () => {
+    if (!email) {
+      setMessage({ type: "error", text: "Please enter your email address" });
+      return;
+    }
+    setLoading(true);
+    setMessage(null);
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+    if (error) {
+      setMessage({ type: "error", text: error.message });
+    } else {
+      setMessage({ type: "success", text: "Check your email for the magic link!" });
+    }
+    setLoading(false);
   };
 
   return (
@@ -67,14 +104,32 @@ export default function LoginPage() {
                   <input
                     type="email"
                     placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     className="flex-1 bg-background border border-border rounded-md px-3 py-2"
+                    onKeyDown={(e) => e.key === "Enter" && handleEmailSignIn()}
                   />
-                  <Button onClick={handleEmailSignIn} className="bg-cyan-500 hover:bg-cyan-600 text-black">
-                    <Mail className="w-4 h-4 mr-2" />
+                  <Button 
+                    onClick={handleEmailSignIn} 
+                    className="bg-cyan-500 hover:bg-cyan-600 text-black"
+                    disabled={loading}
+                  >
+                    {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4 mr-2" />}
                     Send Magic Link
                   </Button>
                 </div>
               </div>
+
+              {/* Message Display */}
+              {message && (
+                <div className={`p-3 rounded-md text-sm ${
+                  message.type === "success" 
+                    ? "bg-green-500/20 text-green-400" 
+                    : "bg-red-500/20 text-red-400"
+                }`}>
+                  {message.text}
+                </div>
+              )}
 
               <p className="text-xs text-center text-muted-foreground">
                 By signing in, you agree to our{" "}
